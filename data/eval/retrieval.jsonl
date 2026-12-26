@@ -1,0 +1,16 @@
+{"query": "Кто может починить мой меч?", "relevant": ["forge"]}
+{"query": "Сколько стоит переночевать?", "relevant": ["tavern"]}
+{"query": "Где достать щит?", "relevant": ["forge"]}
+{"query": "Что случилось с овцами?", "relevant": ["village"]}
+{"query": "Какая награда за помощь деревне?", "relevant": ["village"]}
+{"query": "Кто такая Марта?", "relevant": ["marta"]}
+{"query": "Чего боятся гоблины?", "relevant": ["goblins"]}
+{"query": "Где спрятан серебряный ключ?", "relevant": ["silver_key"]}
+{"query": "Что открывает ключ с молотом?", "relevant": ["silver_key"]}
+{"query": "Почему забросили мельницу?", "relevant": ["history_ford"]}
+{"query": "Можно ли перейти реку весной?", "relevant": ["history_ford"]}
+{"query": "Как понять, удалось ли рискованное действие?", "relevant": ["checks"]}
+{"query": "Сколько урона наносит кинжал?", "relevant": ["combat"]}
+{"query": "Что у меня есть в начале игры?", "relevant": ["combat"]}
+{"query": "Как попасть в подвал мельницы?", "relevant": ["old_mill"]}
+{"query": "Что потерял Торвальд?", "relevant": ["torvald"]}

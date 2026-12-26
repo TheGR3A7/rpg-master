@@ -1,0 +1,37 @@
+name: CI
+on: [push, pull_request]
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -r requirements.txt
+      - run: pytest -q
+
+  retrieval-quality:
+    needs: tests
+    runs-on: ubuntu-latest
+    services:
+      qdrant:
+        image: qdrant/qdrant:v1.20.3
+        ports: ["6333:6333"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - uses: actions/cache@v4   # чтобы не качать e5 каждый раз
+        with: {path: ~/.cache/fastembed, key: fastembed-e5-bm25}
+      - run: pip install -r requirements.txt
+      - run: python -m scripts.index
+      - run: python -m scripts.eval_retrieval --no-rerank
+      - run: python -m scripts.gate --retrieval
+
+  docker-build:
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t rpg-master .

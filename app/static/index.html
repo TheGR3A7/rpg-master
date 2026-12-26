@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RPG Master</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px system-ui, sans-serif; max-width: 700px; margin: 0 auto; padding: 16px; }
+  #state { opacity: .7; font-size: 14px; }
+  .msg { margin: 8px 0; padding: 8px 12px; border: 1px solid #8884; border-radius: 10px; white-space: pre-wrap; }
+  .me { margin-left: 20%; background: #8882; }
+  form { display: flex; gap: 8px; }
+  input { flex: 1; padding: 8px; font: inherit; }
+  button { font: inherit; padding: 4px 12px; }
+  .row { display: flex; gap: 6px; margin-top: 6px; }
+  [hidden] { display: none !important; }  /* без этого display:flex у .row отменяет hidden */
+  small { display: block; opacity: .6; margin-top: 4px; font-size: 12px; }
+  #send, #new, #yes, #no { border: 0; border-radius: 8px; padding: 8px 16px; color: #fff; cursor: pointer; }
+  #send { background: #2563eb; }
+  #yes { background: #15803d; }
+  #no { background: #b91c1c; }
+  #new { background: #7c3aed; }
+  button:disabled { opacity: .45; cursor: default; }
+  #wait { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+  .spin { width: 18px; height: 18px; border: 3px solid #8884; border-top-color: #2563eb;
+          border-radius: 50%; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+<h2>Ольховый Брод</h2>
+<p id="state"></p>
+<div id="log"></div>
+<div id="wait" hidden><span class="spin"></span><span id="timer"></span></div>
+<div id="ask" class="row" hidden><button id="yes">Да</button><button id="no">Нет</button></div>
+<form id="form"><input id="text" autocomplete="off" placeholder="Что делаете?"><button id="send">Отправить</button></form>
+<p><button id="new">Новая игра</button></p>
+<script>
+const $ = id => document.getElementById(id);
+let busy = false, waiting = false, clock = null;
+
+async function call(url, body) {
+  const res = await fetch(url, body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || "Ошибка " + res.status);
+  return data;
+}
+
+function add(text, me, traceId, usage) {
+  const box = document.createElement("div");
+  box.className = me ? "msg me" : "msg";
+  box.textContent = text;  // textContent: HTML из ответа модели не выполнится
+  if (usage) {
+    const info = document.createElement("small");
+    info.textContent = `${Math.round(usage.seconds)} с · вход ${usage.input_tokens} · выход ${usage.output_tokens} · вызовов ${usage.calls}`;
+    box.append(info);
+  }
+  if (traceId) {
+    const row = document.createElement("div");
+    row.className = "row";
+    for (const [icon, value] of [["👍", 1], ["👎", 0]]) {
+      const b = document.createElement("button");
+      b.textContent = icon;
+      b.onclick = async () => {
+        try {
+          await call("/api/feedback", {trace_id: traceId, value});
+          [...row.children].forEach(x => x.style.outline = x === b ? "2px solid" : "");
+        } catch (e) { add(e.message); }
+      };
+      row.append(b);
+    }
+    box.append(row);
+  }
+  $("log").append(box);
+  box.scrollIntoView();
+}
+
+function lock() {
+  $("ask").hidden = !waiting;
+  $("send").disabled = $("text").disabled = busy || waiting;
+  $("yes").disabled = $("no").disabled = $("new").disabled = busy;
+}
+
+function show(data) {
+  const s = data.state;
+  $("state").textContent = `Место: ${s.location} · Здоровье: ${s.hp} · Золото: ${s.gold} · ` + Object.keys(s.inventory).join(", ");
+  waiting = !!data.question;
+  if (data.answer) add(data.answer, false, data.trace_id, data.usage);
+  else if (data.question) add(data.question);
+}
+
+function spinner(on) {
+  $("wait").hidden = !on;
+  clearInterval(clock);
+  if (!on) return;
+  const start = Date.now();
+  const tick = () => $("timer").textContent = `Мастер думает… ${Math.round((Date.now() - start) / 1000)} с`;
+  tick();
+  clock = setInterval(tick, 1000);
+  $("wait").scrollIntoView();
+}
+
+async function run(action) {
+  busy = true; lock(); spinner(true);
+  try { await action(); } catch (e) { add(e.message); }
+  busy = false; spinner(false); lock();
+}
+
+$("form").onsubmit = e => {
+  e.preventDefault();
+  const text = $("text").value.trim();
+  if (!text || busy || waiting) return;
+  add(text, true); $("text").value = "";
+  run(async () => show(await call("/api/turn", {text})));
+};
+for (const [id, approved] of [["yes", true], ["no", false]])
+  $(id).onclick = () => { add(approved ? "Да" : "Нет", true); run(async () => show(await call("/api/confirm", {approved}))); };
+$("new").onclick = () => run(async () => { const d = await call("/api/new", {}); $("log").textContent = ""; show(d); });
+
+run(async () => {
+  const data = await call("/api/state/default");
+  data.history.forEach(m => add(m.content, m.role === "user"));
+  show(data);
+});
+</script>
+</html>

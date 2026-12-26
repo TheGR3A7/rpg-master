@@ -1,0 +1,51 @@
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.20.3   # версия зафиксирована, чтобы проект не сломался от обновления
+    ports:
+      - "127.0.0.1:6333:6333"      # REST API и веб-интерфейс, доступен только с вашего ПК
+    volumes:
+      - qdrant_data:/qdrant/storage  # данные переживают перезапуск контейнера
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: rpg
+      POSTGRES_PASSWORD: rpg            # только для локальной учёбы
+      POSTGRES_DB: rpg
+    ports:
+      - "127.0.0.1:15432:5432"           # 15432, чтобы не конфликтовать с локальным Postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rpg"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  app:
+    profiles: ["app"]                  # не стартует без --profile app
+    build: .
+    env_file: .env                     # ключи Langfuse и настройки
+    environment:                       # внутри сети Docker адреса другие
+      QDRANT_URL: http://qdrant:6333
+      DATABASE_URL: postgresql://rpg:rpg@postgres:5432/rpg
+      LLM_BASE_URL: http://host.docker.internal:1234/v1   # LM Studio на вашем ПК
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/app/data:ro
+      - fastembed_cache:/home/app/.cache/fastembed
+    depends_on:
+      qdrant:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  qdrant_data:
+  postgres_data:
+  fastembed_cache:
