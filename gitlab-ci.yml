@@ -1,0 +1,36 @@
+stages: [test, quality, build]
+
+default:
+  image: python:3.12-slim
+
+tests:
+  stage: test
+  script:
+    - pip install -r requirements.txt
+    - pytest -q
+
+retrieval-quality:
+  stage: quality
+  services:
+    - name: qdrant/qdrant:v1.20.3
+      alias: qdrant
+  variables:
+    QDRANT_URL: http://qdrant:6333
+    HOME: $CI_PROJECT_DIR/.home   # GitLab кеширует только то, что внутри проекта
+  cache:
+    key: fastembed-e5-bm25
+    paths: [.home/.cache/fastembed]
+  script:
+    - pip install -r requirements.txt
+    - python -m scripts.index
+    - python -m scripts.eval_retrieval --no-rerank
+    - python -m scripts.gate --retrieval
+
+docker-build:
+  stage: build
+  image: docker:28
+  services: [docker:28-dind]
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+  script:
+    - docker build -t rpg-master .
